@@ -1,0 +1,198 @@
+Create a complete, standalone, simple web application called "Rumble Risk Analyzer" using plain React (with Create React App structure for ease—no complex setups like Next.js, Vercel, Docker, or routing libraries). Keep it ultra-lightweight: a single-page app with tabs (using simple state toggles) for the main analyzer and recipe explorer views. Run entirely client-side with local JavaScript for calculations, a static JSON dataset for ingredients, and optional browser fetches to Spoonacular for recipe exploration (user inputs API key via a field; handle CORS gracefully with fallback messages). Use vanilla CSS for all styling (no Tailwind or modules—just a global App.css with basic flex/grid for responsiveness). For visualizations, use lightweight Chart.js (via CDN for simplicity, no npm install needed) instead of Recharts to reduce bundle size. Axios can be skipped—use native fetch(). Output the full code in a simple folder structure: public/index.html, src/App.js (main component), src/components/Analyzer.js, src/components/Explorer.js, src/data/ingredients.json, src/utils/calculateRisk.js, src/App.css, and package.json with minimal deps (just "react": "^18.2.0", "react-dom": "^18.2.0", "react-scripts": "5.0.1"—no extras). Make it runnable with `npx create-react-app`, replace files, `npm start`.
+
+### App Overview
+This mini-project applies computational gastronomy to analyze meal ingredients for their potential to cause bowel sounds (stomach rumbling) from gas-producing foods. It uses a curated dataset of 50+ ingredients tagged with GI impact scores (0=low risk, 1=medium, 2=high for gas potential based on FODMAP levels like fructans, GOS, lactose, polyols—sourced from public nutrition data like Monash University FODMAP lists, IBS Diets, and USDA fiber approximations). The app computes a "Rumble Risk Score" (0-100 scale: <30 low, 30-70 medium, >70 high) for user-input recipes/meals via a simple formula: average (ingredient risk * amount_factor) across all inputs, where amount_factor = amount_in_g / 100 (default 100g per ingredient). It suggests low-risk alternatives by swapping high-risk items, promoting data-informed dietary choices for GI comfort. Models simple ingredient-digestion relationships to show how cooking affects GI health.
+
+### Core Features & UI (Single-Page with Tabs)
+- **Top Navigation**: Simple buttons/tabs: "Analyzer" (default) and "Explorer". Use state to toggle views.
+- **Analyzer Tab**:
+  - Header: <h1>Rumble Risk Analyzer</h1> <p>Decode Your Meal's GI Harmony</p>.
+  - Input: Text input for ingredient name (with datalist autocomplete from dataset names). Button "Add Ingredient" appends to list. Each list item: name, number input for amount (1-500g default 100), remove button.
+  - Button: "Calculate Risk" triggers scoring.
+  - Results (conditional render after calc):
+    - Score: <div className="score-badge">Score: {score}/100</div> (CSS: green/yellow/red background based on thresholds), with text like "Low risk—enjoy!".
+    - Breakdown: Simple <table> with columns: Ingredient, Risk (0-2), Fiber (g/100g), Notes.
+    - Viz: Horizontal bar chart via Chart.js (ingredients on x, risk*10 on y).
+    - Swaps: <ul> of 3-5 suggestions (e.g., "Swap beans for lentils to cut risk by 30%").
+  - Report Button: "View Report" opens a simple modal (use state for show/hide) with static text (see below).
+
+- **Explorer Tab**:
+  - Form: Select for diet (vegan, gluten-free—3 options), cuisine (Italian, Asian—3 options), number input for max ready time (default 30 min), text input for Spoonacular API key (save to localStorage).
+  - Button: "Search Recipes" fetches via fetch() to Spoonacular /recipes/complexSearch (params: number=15, addRecipeInformation=true, addRecipeNutrition=true, maxReadyTime, diet, cuisine, apiKey). Fallback: "Enter API key for results".
+  - Results: <div className="grid"> of 10-15 cards (filter post-fetch: aggregate risk <50 using top 5 ingredients). Each: title, image <img>, time, mini bar chart for GI impact (fiber vs risk), "Details" button for modal with ingredients, instructions, and swaps.
+  - Bottom Viz: Pie chart via Chart.js of risk distribution across recipes (% low/med/high).
+
+- **Global**: Footer <p>Built with computational gastronomy | Data from Monash FODMAP & USDA</p>. Mobile-friendly CSS (media queries for grid). Errors: <p>Ingredient not found—try exact name</p> or API: <p>Key invalid—retry</p>.
+
+### Dataset & Logic (Client-Side)
+Use `/src/data/ingredients.json` with this exact 50+ entry dataset (pre-curated; do not change):
+
+```json
+{
+  "ingredients": [
+    { "name": "Apple", "risk": 2, "fiber_g_per_100g": 2.4, "category": "Fruit", "fodmap_notes": "High in fructose/polyols" },
+    { "name": "Banana (unripe)", "risk": 0, "fiber_g_per_100g": 2.6, "category": "Fruit", "fodmap_notes": "Low overall" },
+    { "name": "Blueberries", "risk": 0, "fiber_g_per_100g": 2.4, "category": "Fruit", "fodmap_notes": "Low" },
+    { "name": "Strawberries", "risk": 0, "fiber_g_per_100g": 2.0, "category": "Fruit", "fodmap_notes": "Low" },
+    { "name": "Orange", "risk": 0, "fiber_g_per_100g": 2.4, "category": "Fruit", "fodmap_notes": "Low" },
+    { "name": "Pineapple", "risk": 0, "fiber_g_per_100g": 1.4, "category": "Fruit", "fodmap_notes": "Low" },
+    { "name": "Pear", "risk": 2, "fiber_g_per_100g": 3.1, "category": "Fruit", "fodmap_notes": "High in sorbitol/fructose" },
+    { "name": "Beans (black, 1/4 cup)", "risk": 2, "fiber_g_per_100g": 8.7, "category": "Legume", "fodmap_notes": "High GOS" },
+    { "name": "Lentils (1/4 cup)", "risk": 1, "fiber_g_per_100g": 7.9, "category": "Legume", "fodmap_notes": "Medium GOS" },
+    { "name": "Broccoli (heads, 3/4 cup)", "risk": 1, "fiber_g_per_100g": 2.6, "category": "Vegetable", "fodmap_notes": "Medium fructans" },
+    { "name": "Carrot", "risk": 0, "fiber_g_per_100g": 2.8, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Cucumber", "risk": 0, "fiber_g_per_100g": 0.5, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Eggplant", "risk": 0, "fiber_g_per_100g": 3.0, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Onion", "risk": 2, "fiber_g_per_100g": 1.7, "category": "Vegetable", "fodmap_notes": "High fructans" },
+    { "name": "Garlic", "risk": 2, "fiber_g_per_100g": 2.1, "category": "Vegetable", "fodmap_notes": "High fructans" },
+    { "name": "Spinach (baby)", "risk": 0, "fiber_g_per_100g": 2.2, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Potato", "risk": 0, "fiber_g_per_100g": 2.2, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Zucchini", "risk": 0, "fiber_g_per_100g": 1.0, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Cauliflower", "risk": 2, "fiber_g_per_100g": 2.0, "category": "Vegetable", "fodmap_notes": "High polyols" },
+    { "name": "Brussels Sprouts (2)", "risk": 1, "fiber_g_per_100g": 3.8, "category": "Vegetable", "fodmap_notes": "Medium" },
+    { "name": "Oats", "risk": 0, "fiber_g_per_100g": 10.6, "category": "Grain", "fodmap_notes": "Low" },
+    { "name": "Quinoa (1 cup cooked)", "risk": 0, "fiber_g_per_100g": 2.8, "category": "Grain", "fodmap_notes": "Low" },
+    { "name": "Rice (white, 1 cup)", "risk": 0, "fiber_g_per_100g": 0.4, "category": "Grain", "fodmap_notes": "Low" },
+    { "name": "Wheat Bread (1 slice)", "risk": 2, "fiber_g_per_100g": 6.0, "category": "Grain", "fodmap_notes": "High fructans" },
+    { "name": "Cornflakes (1 cup)", "risk": 0, "fiber_g_per_100g": 1.0, "category": "Grain", "fodmap_notes": "Low" },
+    { "name": "Popcorn (2 cups)", "risk": 0, "fiber_g_per_100g": 14.5, "category": "Grain", "fodmap_notes": "Low" },
+    { "name": "Cow's Milk (1 cup)", "risk": 2, "fiber_g_per_100g": 0.0, "category": "Dairy", "fodmap_notes": "High lactose" },
+    { "name": "Lactose-Free Milk", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Dairy", "fodmap_notes": "Low" },
+    { "name": "Cheddar Cheese (2 slices)", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Dairy", "fodmap_notes": "Low lactose" },
+    { "name": "Yogurt (lactose-free, 3/4 cup)", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Dairy", "fodmap_notes": "Low" },
+    { "name": "Almond Milk (unsweetened)", "risk": 0, "fiber_g_per_100g": 0.5, "category": "Dairy Alt", "fodmap_notes": "Low" },
+    { "name": "Chicken (plain)", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Protein", "fodmap_notes": "Low" },
+    { "name": "Eggs", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Protein", "fodmap_notes": "Low" },
+    { "name": "Tofu (firm)", "risk": 0, "fiber_g_per_100g": 1.9, "category": "Protein", "fodmap_notes": "Low" },
+    { "name": "Peanuts (2 tbsp)", "risk": 0, "fiber_g_per_100g": 8.5, "category": "Nuts", "fodmap_notes": "Low" },
+    { "name": "Walnuts (15 halves)", "risk": 1, "fiber_g_per_100g": 6.7, "category": "Nuts", "fodmap_notes": "Medium polyols" },
+    { "name": "Cashews", "risk": 2, "fiber_g_per_100g": 3.3, "category": "Nuts", "fodmap_notes": "High GOS" },
+    { "name": "Maple Syrup (2 tbsp)", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Sweetener", "fodmap_notes": "Low" },
+    { "name": "Honey", "risk": 2, "fiber_g_per_100g": 0.2, "category": "Sweetener", "fodmap_notes": "High fructose" },
+    { "name": "Olive Oil", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Fat", "fodmap_notes": "Low" },
+    { "name": "Butter", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Fat", "fodmap_notes": "Low" },
+    { "name": "Ketchup (1 tbsp)", "risk": 0, "fiber_g_per_100g": 0.5, "category": "Condiment", "fodmap_notes": "Low" },
+    { "name": "Soy Sauce", "risk": 0, "fiber_g_per_100g": 0.0, "category": "Condiment", "fodmap_notes": "Low" },
+    { "name": "Mustard", "risk": 0, "fiber_g_per_100g": 3.2, "category": "Condiment", "fodmap_notes": "Low" },
+    { "name": "Dark Chocolate (5 squares)", "risk": 0, "fiber_g_per_100g": 10.9, "category": "Snack", "fodmap_notes": "Low" },
+    { "name": "Avocado (1/2 cup)", "risk": 2, "fiber_g_per_100g": 6.7, "category": "Fruit", "fodmap_notes": "High polyols" },
+    { "name": "Mango", "risk": 2, "fiber_g_per_100g": 1.6, "category": "Fruit", "fodmap_notes": "High fructose" },
+    { "name": "Peach", "risk": 2, "fiber_g_per_100g": 1.5, "category": "Fruit", "fodmap_notes": "High sorbitol" },
+    { "name": "Kale", "risk": 0, "fiber_g_per_100g": 3.6, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Sweet Potato (1/2 cup)", "risk": 0, "fiber_g_per_100g": 3.0, "category": "Vegetable", "fodmap_notes": "Low" },
+    { "name": "Buckwheat (1 cup cooked)", "risk": 0, "fiber_g_per_100g": 4.5, "category": "Grain", "fodmap_notes": "Low" },
+    { "name": "Tempeh", "risk": 0, "fiber_g_per_100g": 6.0, "category": "Protein", "fodmap_notes": "Low" },
+    { "name": "Pumpkin Seeds", "risk": 0, "fiber_g_per_100g": 18.4, "category": "Nuts", "fodmap_notes": "Low" }
+  ]
+}
+```
+
+- **Scoring Logic** (`/src/utils/calculateRisk.js`—export functions; import in components):
+  ```js
+  // Import dataset
+  import ingredientsData from '../data/ingredients.json';
+
+  export function calculateScore(ingredientsArray) {  // [{name: string, amount: number}]
+    let totalRisk = 0;
+    const chartData = [];
+    const highRisk = [];
+    ingredientsArray.forEach(ing => {
+      const found = ingredientsData.ingredients.find(i => 
+        i.name.toLowerCase().includes(ing.name.toLowerCase()) || ing.name.toLowerCase().includes(i.name.toLowerCase())
+      );
+      if (found) {
+        const riskContrib = found.risk * (ing.amount / 100);
+        totalRisk += riskContrib;
+        chartData.push({ name: ing.name, risk: found.risk * 10 });
+        if (found.risk >= 2) highRisk.push(ing.name);
+      }
+    });
+    const score = Math.round((totalRisk / ingredientsArray.length || 0) * 50);  // Scale 0-100
+    return { score, chartData, highRisk, breakdown: ingredientsArray.map(ing => ({...ing, ...found})) };  // Include found details
+  }
+  ```
+
+- **Substitution Engine** (same file; simple hardcoded + category map for lightness—no full Spoonacular in subs, just optional fetch if key present):
+  ```js
+  const swapMap = {
+    'Beans (black, 1/4 cup)': ['Lentils (1/4 cup)', 'Tofu (firm)', 'Chicken (plain)'],  // Same cat or neutral
+    'Onion': ['Carrot', 'Chives (fallback: low)', 'Zucchini'],
+    'Apple': ['Banana (unripe)', 'Blueberries', 'Orange'],
+    // Add for other high-risk: Garlic -> Spinach, etc. Default 3 per
+    default: ['Carrot', 'Potato', 'Oats']
+  };
+
+  const categorySwaps = {  // Simple graph proxy
+    Legume: ['Lentils (1/4 cup)', 'Tofu (firm)'],
+    Fruit: ['Banana (unripe)', 'Strawberries'],
+    Vegetable: ['Carrot', 'Cucumber'],
+    // etc.
+  };
+
+  export function getSubstitutions(highRiskNames, apiKey = null) {
+    const recs = [];
+    highRiskNames.slice(0, 3).forEach(name => {  // Limit 3
+      let subs = swapMap[name] || swapMap.default;
+      const highFound = ingredientsData.ingredients.find(i => i.name === name);
+      if (highFound) {
+        subs = subs.filter(subName => {
+          const subFound = ingredientsData.ingredients.find(i => i.name === subName);
+          return subFound && subFound.risk < 1;  // Low-risk only
+        });
+        subs.slice(0, 3).forEach(subName => {
+          const subFound = ingredientsData.ingredients.find(i => i.name === subName);
+          const percentCut = Math.round(((highFound.risk - subFound.risk) / highFound.risk) * 100);
+          recs.push(`Swap ${name} for ${subName} to cut risk by ${percentCut}%`);
+        });
+      }
+      // Optional Spoonacular enhance (if key)
+      if (apiKey && subs.length < 3) {
+        // Fetch logic: search id, then substitutes, filter low-risk from dataset
+        // Example: fetch(`/food/ingredients/search?query=${name}&apiKey=${apiKey}`).then(...).then(subsRes => filter & add)
+        // But keep simple: console.log('Enhanced via API'); // Placeholder for full impl
+      }
+    });
+    return recs.length ? recs : ['Try low-risk basics like carrots or oats for swaps.'];
+  }
+  ```
+
+- **Recipe Filtering** (in Explorer.js): For each recipe, take ingredients.slice(0,5), map to {name: ing.name, amount: 100}, run calculateScore, filter if score < 50.
+
+### Report Modal Content (Static in Analyzer.js)
+- Trigger: Button opens <div className="modal"> overlay.
+- Text:
+  ```
+  Data Pipeline: Curated from public sources (Monash FODMAP app data, USDA nutrient DB via approximations). Scraped lists → scored (0-2 based on FODMAP categories: high for >50% fermentable carbs) → JSON export. Enrichment: Optional Spoonacular for real-time nutrition/subs.
+
+  Ingredient Network Visualization: Imagine clusters—Legumes hub for high-risk swaps (edges to low like lentils); low-risk Fruits/Grains form safe cores (simple category links as flavor proxies).
+
+  Insights: Simple averaging models fermentation gas (risk ~ FODMAP load); graph matching preserves flavor. Reveals: 40% meals over 50 risk from 2+ high items; swaps reduce by 25-40% avg, enabling GI harmony via data-driven tweaks. Future: ML for personalized tolerances.
+  ```
+  - Add a simple Chart.js pie for category distribution (e.g., % Fruits/Veggies).
+
+### Tech & Output Notes
+- **No Extra Deps**: Chart.js via <script src="https://cdn.jsdelivr.net/npm/chart.js"></script> in public/index.html. Native fetch for API.
+- **App.js Structure**:
+  ```js
+  import React, { useState } from 'react';
+  import Analyzer from './components/Analyzer';
+  import Explorer from './components/Explorer';
+  import './App.css';
+
+  function App() {
+    const [view, setView] = useState('analyzer');
+    return (
+      <div className="App">
+        <nav><button onClick={() => setView('analyzer')}>Analyzer</button> <button onClick={() => setView('explorer')}>Explorer</button></nav>
+        {view === 'analyzer' ? <Analyzer /> : <Explorer />}
+        <footer>...</footer>
+      </div>
+    );
+  }
+  export default App;
+  ```
+- **CSS Basics** (App.css): body { font-family: sans-serif; } .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); } .score-badge { padding: 10px; border-radius: 5px; } /* Colors: .low { background: green; } etc. */ @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+- **Testing**: Autocomplete via <datalist>, loading <p>Searching...</p> for API, offline dataset always works.
+- **README in Output**: "Run: npx create-react-app rumble-app; replace files; npm start. Spoonacular key: spoonacular.com/food-api (free tier)."
+
+Generate the complete, functional code now—bug-free, with inline comments. Keep total files <10 for simplicity.
